@@ -1,0 +1,7 @@
+torch
+transformers
+PyYAML
+numpy
+scikit-learn
+peft
+sentence-transformers

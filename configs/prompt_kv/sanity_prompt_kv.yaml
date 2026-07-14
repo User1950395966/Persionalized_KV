@@ -1,0 +1,55 @@
+task: LaMP-2
+max_samples: 100
+split: dev
+split_type: user
+input_path: ${DATA_ROOT}
+data_root: ${DATA_ROOT}
+
+model: ${MODEL_PATH}
+dtype: bfloat16
+device: cuda
+max_new_tokens: 16
+temperature: 0.0
+top_p: 1.0
+do_sample: false
+attn_implementation: eager
+
+prompt_methods:
+  - no_profile
+  - icl_recent
+  - rag
+  - pag
+  - pag_rag
+
+kv_methods:
+  - full_kv
+  - window_kv
+  - streamingllm_approx
+  - h2o_shared
+
+icl_k: 5
+icl_strategy: recent
+rag_k: 5
+retriever: bm25
+profile_model: ${MODEL_PATH}
+profile_max_new_tokens: 96
+use_profile_cache: true
+pag_history_mode: truncated
+max_profile_tokens: 512
+max_history_tokens: 1536
+lamp2_label_space: auto
+
+kv_budget: 1024
+sink_size: 4
+recent_size: null
+recent_size_explicit: false
+heavy_ratio: 0.5
+recent_ratio: 0.5
+
+output:
+  root: outputs
+  prefix: prompt_kv_sanity
+
+runtime:
+  seed: 42
+  log_interval: 10

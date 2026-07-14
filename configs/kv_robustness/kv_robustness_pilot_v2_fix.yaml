@@ -1,0 +1,75 @@
+run_name: kv_robustness_pilot_v2_fix
+output_root: outputs/kv_robustness_pilot_v2_fix
+
+# Frozen v2 anchor and the completed 4408 artifact source.
+reference_output_dir: ${REFERENCE_OUTPUT_DIR}
+legacy_pilot_output_dir: ${LEGACY_PILOT_OUTPUT_DIR}
+legacy_job_id: "4408"
+full_kv_score_tolerance: 0.0001
+
+tasks:
+  - LaMP-1
+  - LaMP-2
+  - LaMP-3
+  - LaMP-4
+  - LaMP-5
+  - LaMP-7
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+max_samples: 500
+seed: 42
+
+# This remains the frozen prompt-baseline configuration. The repair runner
+# overrides only the model backend used for calibration and h2o_shared.
+model: ${MODEL_PATH}
+dtype: bfloat16
+device: cuda
+max_new_tokens: 32
+temperature: 0.0
+top_p: 1.0
+do_sample: false
+attn_implementation: sdpa
+eager_attn_implementation: eager
+
+prompt_methods:
+  - no_profile
+  - icl_recent
+  - rag
+  - majority_profile_pag
+  - proper_style_pag
+icl_k: 5
+rag_k: 5
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+majority_profile_cache_root: outputs/profile_cache_majority_profile_pag_v2
+proper_style_profile_cache_root: outputs/profile_cache_proper_style_pag_v2
+profile_max_new_tokens: 192
+profile_history_tokens: 2048
+max_profile_tokens: 512
+max_history_tokens: 1536
+proper_style_pag_k: 1
+proper_style_pag_retrieval_k: 1
+proper_style_pag_history_tokens: 512
+lamp2_label_space: auto
+
+kv_policies:
+  - full_kv
+  - streamingllm_approx
+  - h2o_shared
+kv:
+  kv_budget: 1024
+  sink_size: 4
+  recent_size: null
+  recent_size_explicit: false
+  heavy_ratio: 0.5
+  recent_ratio: 0.5
+
+debug_prompt: true
+debug_samples_per_method: 10
+save_predictions: true
+save_metrics: true
+template_metric_check_dir: ${TEMPLATE_METRIC_CHECK_DIR:-}
+lamp1_safeguard_dir: ${LAMP1_SAFEGUARD_DIR:-}
+lamp_schema_audit_dir: ${LAMP_SCHEMA_AUDIT_DIR:-}

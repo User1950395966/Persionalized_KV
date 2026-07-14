@@ -1,0 +1,39 @@
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  max_new_tokens: 16
+  temperature: 0.0
+  top_p: 1.0
+  do_sample: false
+
+data:
+  task: LaMP-2
+  split: dev
+  split_type: user
+  input_path: ${DATA_ROOT}
+  data_root: ${DATA_ROOT}
+  max_samples: 100
+
+prompt:
+  selector: full_profile
+  use_full_profile: true
+  max_profile_tokens: 2048
+  max_input_tokens: 4096
+
+kv:
+  method: h2o_shared
+  kv_budget: 1024
+  sink_size: 4
+  recent_size: 256
+  heavy_ratio: 0.5
+  recent_ratio: 0.5
+
+output:
+  root: outputs
+  save_predictions: true
+  save_per_sample_stats: true
+
+runtime:
+  seed: 42
+  log_interval: 10

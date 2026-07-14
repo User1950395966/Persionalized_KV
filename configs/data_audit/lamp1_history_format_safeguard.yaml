@@ -1,0 +1,18 @@
+task: LaMP-1
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+max_samples: 50
+prompt_methods:
+  - no_profile
+  - icl_recent
+  - rag
+  - pag
+icl_k: 5
+rag_k: 5
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+output_root: outputs/data_audit
+run_name: lamp1_history_format_safeguard
+lamp2_label_space: auto

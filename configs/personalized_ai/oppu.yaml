@@ -1,0 +1,50 @@
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  max_new_tokens: 16
+  temperature: 0.0
+  top_p: 1.0
+  do_sample: false
+
+data:
+  task: LaMP-2
+  split: all
+  split_type: user
+  input_path: ${DATA_ROOT}
+  data_root: ${DATA_ROOT}
+  max_samples: 200
+  max_samples_per_user: 8
+
+prompt:
+  selector: full_profile
+  max_profile_tokens: 2048
+
+splits:
+  id_prefix_len: 3
+  max_target_users: 20
+  max_sharer_users: 50
+  max_anchor_users: 50
+
+methods:
+  - oppu_kv
+  - oppu_mlp
+
+oppu:
+  lora_rank: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  placement: kv
+  lr: 0.0002
+  epochs: 1
+  batch_size: 1
+  max_samples_per_user: 8
+  max_seq_length: 1024
+
+output:
+  root: outputs
+
+runtime:
+  mode: strict_peft
+  seed: 42
+  fail_fast: false

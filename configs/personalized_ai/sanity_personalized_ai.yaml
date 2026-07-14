@@ -1,0 +1,111 @@
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  max_new_tokens: 16
+  temperature: 0.0
+  top_p: 1.0
+  do_sample: false
+
+data:
+  task: LaMP-2
+  split: all
+  split_type: user
+  input_path: ${DATA_ROOT}
+  data_root: ${DATA_ROOT}
+  max_samples: 80
+  max_samples_per_user: 2
+
+prompt:
+  selector: full_profile
+  max_profile_tokens: 2048
+
+splits:
+  id_prefix_len: 3
+  max_target_users: 5
+  max_sharer_users: 10
+  max_anchor_users: 10
+  low_resource_max_history: 3
+
+user_embedding:
+  encoder_name: microsoft/deberta-v3-large
+  fallback_encoder: sentence-transformers/all-MiniLM-L6-v2
+  max_history_items: 16
+  max_length: 256
+  hash_dim: 384
+
+methods:
+  - oppu_kv
+  - oppu_mlp
+  - per_pcs
+  - mta
+  - proper_stage1
+  - proper_stage2
+  - proper_stage3
+
+oppu:
+  lora_rank: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  placement: kv
+  lr: 0.0002
+  epochs: 1
+  batch_size: 1
+  max_target_users: 5
+  max_samples_per_user: 2
+  max_seq_length: 768
+
+per_pcs:
+  num_sharers: 10
+  sharer_selection: history_cluster
+  top_k_pieces: 2
+  share_ratio: 1.0
+  gate_steps: 50
+  strict_peft: true
+  placement: kv
+  lora_rank: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lr: 0.0002
+  epochs: 1
+  batch_size: 1
+  max_samples_per_user: 2
+  max_seq_length: 768
+
+mta:
+  bank_size: 10
+  top_k_anchors: 2
+  anchor_selection: kmeans_most_active
+  residual_lora_rank: 4
+  residual_lora_alpha: 8
+  placement: kv
+  lora_rank: 8
+  lora_alpha: 16
+  lora_dropout: 0.05
+  lr: 0.0002
+  epochs: 1
+  batch_size: 1
+  max_samples_per_user: 2
+
+proper:
+  num_experts: 5
+  stage1_lora_rank: 8
+  stage1_lora_alpha: 16
+  stage2_lora_rank: 4
+  stage2_lora_alpha: 8
+  stage3_lora_rank: 4
+  stage3_lora_alpha: 8
+  constraint_loss_weight: 0.1
+  placement: kv
+  lr: 0.0002
+  batch_size: 1
+  epochs: 1
+  max_samples_per_user: 2
+
+output:
+  root: outputs
+
+runtime:
+  mode: inference_approx
+  seed: 42
+  fail_fast: false

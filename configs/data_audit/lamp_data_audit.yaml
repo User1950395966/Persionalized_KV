@@ -1,0 +1,22 @@
+tasks:
+  - LaMP-1
+  - LaMP-2
+  - LaMP-3
+  - LaMP-4
+  - LaMP-5
+  - LaMP-7
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+max_samples_per_task: 100
+max_users_per_task: 50
+max_history_items_per_user: 20
+output_root: outputs/data_audit
+run_name: lamp_schema_audit
+check_prompt_templates: true
+check_label_space: true
+check_history_schema: true
+check_metric_mapping: true
+check_profile_prompt_alignment: true
+save_examples: true
+num_examples_to_save: 5

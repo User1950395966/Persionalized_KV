@@ -1,0 +1,62 @@
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  max_new_tokens: 16
+  temperature: 0.0
+  top_p: 1.0
+  do_sample: false
+
+data:
+  task: LaMP-2
+  split: all
+  split_type: user
+  input_path: ${DATA_ROOT}
+  data_root: ${DATA_ROOT}
+  max_samples: 400
+  max_samples_per_user: 8
+
+prompt:
+  selector: full_profile
+  max_profile_tokens: 2048
+
+splits:
+  id_prefix_len: 3
+  max_target_users: 20
+  max_sharer_users: 50
+  max_anchor_users: 50
+
+user_embedding:
+  encoder_name: microsoft/deberta-v3-large
+  fallback_encoder: sentence-transformers/all-MiniLM-L6-v2
+  max_history_items: 32
+  max_length: 256
+  hash_dim: 384
+
+methods:
+  - proper_stage1
+  - proper_stage2
+  - proper_stage3
+
+proper:
+  num_experts: 5
+  stage1_lora_rank: 8
+  stage1_lora_alpha: 16
+  stage2_lora_rank: 4
+  stage2_lora_alpha: 8
+  stage3_lora_rank: 4
+  stage3_lora_alpha: 8
+  constraint_loss_weight: 0.1
+  placement: kv
+  lr: 0.0002
+  batch_size: 1
+  epochs: 1
+  max_samples_per_user: 8
+
+output:
+  root: outputs
+
+runtime:
+  mode: strict_peft
+  seed: 42
+  fail_fast: false

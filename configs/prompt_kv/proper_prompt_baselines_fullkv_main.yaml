@@ -1,0 +1,48 @@
+run_name: proper_prompt_baselines_fullkv_main
+output_root: outputs/proper_prompt_baselines_fullkv_main
+tasks:
+  - LaMP-1
+  - LaMP-2
+  - LaMP-3
+  - LaMP-4
+  - LaMP-5
+  - LaMP-7
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+# Larger-sample main run. Set MAX_SAMPLES=0 in the Slurm environment for full dev.
+max_samples: 500
+seed: 42
+model: ${MODEL_PATH}
+dtype: bfloat16
+device: cuda
+max_new_tokens: 32
+temperature: 0.0
+top_p: 1.0
+do_sample: false
+attn_implementation: sdpa
+prompt_methods:
+  - no_profile
+  - icl_recent
+  - rag
+  - pag
+kv_methods:
+  - full_kv
+icl_k: 5
+rag_k: 5
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+profile_cache_root: outputs/profile_cache
+profile_max_new_tokens: 96
+profile_history_tokens: 2048
+max_profile_tokens: 512
+max_history_tokens: 1536
+lamp2_label_space: auto
+debug_prompt: true
+debug_samples_per_method: 10
+save_predictions: true
+save_metrics: true
+template_metric_check_dir: ${TEMPLATE_METRIC_CHECK_DIR:-}
+lamp1_safeguard_dir: ${LAMP1_SAFEGUARD_DIR:-}
+lamp_schema_audit_dir: ${LAMP_SCHEMA_AUDIT_DIR:-}

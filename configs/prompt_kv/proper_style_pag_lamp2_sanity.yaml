@@ -1,0 +1,42 @@
+run_name: proper_style_pag_lamp2_sanity
+output_root: outputs/proper_style_pag_lamp2_sanity
+tasks:
+  - LaMP-2
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+max_samples: 100
+seed: 42
+model: ${MODEL_PATH}
+dtype: bfloat16
+device: cuda
+max_new_tokens: 32
+temperature: 0.0
+top_p: 1.0
+do_sample: false
+attn_implementation: sdpa
+prompt_methods:
+  - no_profile
+  - rag
+  - majority_profile_pag
+  - proper_style_pag
+kv_methods:
+  - full_kv
+rag_k: 5
+proper_style_pag_k: 1
+proper_style_pag_retrieval_k: 1
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+majority_profile_cache_root: outputs/profile_cache_majority_profile_pag
+proper_style_profile_cache_root: outputs/profile_cache_proper_style_pag
+profile_max_new_tokens: 192
+profile_history_tokens: 2048
+max_profile_tokens: 512
+max_history_tokens: 1536
+proper_style_pag_history_tokens: 512
+lamp2_label_space: auto
+debug_prompt: true
+debug_samples_per_method: 20
+save_predictions: true
+save_metrics: true

@@ -1,0 +1,87 @@
+run_name: strict_kv_lamp_10sample_stage_c
+output_root: outputs/strict_kv_lamp_10sample_stage_c
+frozen_v2_reference_root: ${FROZEN_V2_REFERENCE_ROOT}
+frozen_reference_sample_count: 500
+micro_readiness_path: ${STRICT_KV_MICRO_READINESS_PATH}
+stage_a_output_dir: ${STRICT_KV_STAGE_A_OUTPUT_DIR}
+stage_c_readiness_path: ${STRICT_KV_STAGE_C_READINESS_PATH}
+
+stage_c:
+  shard_strategy: task_serial_prompt_methods
+  array_size: 6
+  max_parallel: 2
+  expected_prompt_contexts: 180
+  expected_model_runs: 540
+
+tasks:
+  - LaMP-1
+  - LaMP-2
+  - LaMP-3
+  - LaMP-4
+  - LaMP-5
+  - LaMP-7
+prompt_methods:
+  - no_profile
+  - rag
+  - proper_style_pag
+policies:
+  - full_kv_strict_backend
+  - streamingllm_strict_candidate
+  - h2o_strict_candidate
+max_samples_per_task: 10
+sample_manifest_path: ${STRICT_KV_LAMP_10SAMPLE_MANIFEST}
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+seed: 42
+max_context_tokens: 32768
+
+icl_k: 5
+icl_strategy: recent
+rag_k: 5
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+majority_profile_cache_root: ${MAJORITY_PROFILE_CACHE_ROOT:-outputs/profile_cache_majority_profile_pag_v2}
+proper_style_profile_cache_root: ${PROPER_STYLE_PROFILE_CACHE_ROOT:-outputs/profile_cache_proper_style_pag_v2}
+profile_max_new_tokens: 192
+profile_history_tokens: 2048
+max_profile_tokens: 512
+max_history_tokens: 1536
+proper_style_pag_k: 1
+proper_style_pag_retrieval_k: 1
+proper_style_pag_history_tokens: 512
+lamp2_label_space: auto
+attn_implementation: sdpa
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 32
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+strict_backend:
+  kv_budget: 48
+  sink_size: 4
+  heavy_budget: 24
+  recent_budget: 24
+  h2o_gqa_aggregation: mean
+  prefill_mode: tokenwise_online
+
+resume:
+  enabled: false
+fail_loud:
+  no_silent_fallback: true
+  require_frozen_prompt_debug_match: true
+  require_h2o_nonzero_scores: true
+  require_streaming_retention: true
+  unlock_formal_strict_registry_names: false
+  strict_reproduction_ready: false

@@ -1,0 +1,60 @@
+run_name: strict_kv_candidate_sanity
+output_root: outputs/strict_kv_sanity
+seed: 42
+
+# This stage validates paper-derived state and invariants only. It does not load
+# Qwen, generate LaMP predictions, or enable paper-final strict policy names.
+mode: synthetic_candidate_only
+paper_final_strict_names_enabled: false
+
+streamingllm:
+  method: streamingllm_strict_candidate
+  kv_budget: 8
+  sink_size: 2
+  short_length: 6
+  long_length: 20
+  repeated_roll_end: 40
+  required_runtime_capabilities:
+    - pre_rope_key_cache
+    - rolling_rope_reapplication
+    - explicit_cache_relative_positions
+    - custom_generation_loop
+
+h2o:
+  method: h2o_strict_candidate
+  num_layers: 2
+  num_kv_heads: 2
+  kv_budget: 6
+  prefill_length: 8
+  decode_steps: 3
+  score_input: reduced_per_layer_per_kv_head
+  required_runtime_capabilities:
+    - reduced_attention_collector
+    - per_head_cache_gather
+    - monotonic_absolute_positions
+    - same_backend_fullkv_reference
+    - custom_generation_loop
+
+qwen_target:
+  model_path: ${MODEL_PATH}
+  num_layers: 28
+  num_attention_heads: 28
+  num_key_value_heads: 4
+  integration_status: not_implemented
+
+backend_comparability:
+  frozen_reference: ${FROZEN_V2_REFERENCE_ROOT}
+  preferred_strategy: sdpa_side_channel_then_exact_fullkv_calibration
+  fallback_strategy: full_kv_strict_backend_same_backend_reference
+  eager_vs_frozen_sdpa_comparison_allowed: false
+
+lamp_sanity:
+  enabled: false
+  reason: strict model-level cache and attention integration is not complete
+  future_tasks:
+    - LaMP-2
+    - LaMP-5
+  future_methods:
+    - rag
+    - proper_style_pag
+  future_max_samples: 10

@@ -1,0 +1,28 @@
+run_name: strict_streamingllm_long_context
+output_root: outputs/strict_streamingllm_long_context
+seed: 42
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 128
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+strict_backend:
+  kv_budget: 48
+  sink_size: 4
+
+validation:
+  minimum_prompt_tokens: 384
+  minimum_generated_tokens: 128
+  trace_interval: 16
+  require_multi_eviction: true
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false

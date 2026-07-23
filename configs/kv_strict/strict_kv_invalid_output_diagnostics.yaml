@@ -1,0 +1,52 @@
+run_name: strict_kv_invalid_output_diagnosis
+output_dir: ${STRICT_KV_DIAGNOSTIC_OUTPUT_DIR:-outputs/strict_kv_invalid_output_diagnosis}
+stage_c_root: ${STRICT_KV_STAGE_C_ROOT}
+diagnostic_manifest: ${STRICT_KV_DIAGNOSTIC_MANIFEST}
+seed: 42
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 32
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+budget_sensitivity:
+  budgets: [48, 96, 192, 384]
+  policies:
+    - streamingllm_strict_candidate
+    - h2o_strict_candidate
+
+strict_backend:
+  sink_size: 4
+  heavy_fraction: 0.5
+  h2o_gqa_aggregation: mean
+  record_compact_retention_events: true
+
+instruction_oracle:
+  history_budget: 48
+  policies:
+    - streamingllm_instruction_oracle
+    - h2o_instruction_oracle
+  diagnostic_only: true
+
+phase_separation:
+  kv_budget: 48
+  modes:
+    - decode_only
+    - prefill_only
+  policies:
+    - streamingllm_strict_candidate
+    - h2o_strict_candidate
+  diagnostic_only: true
+
+readiness:
+  maximum_state: READY_FOR_BUDGET_PILOT
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false

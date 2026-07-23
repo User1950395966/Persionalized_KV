@@ -7,6 +7,7 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
+.ipynb_checkpoints/
 
 # Virtual environments
 .venv/
@@ -46,6 +47,11 @@ slurm-*.err
 /checkpoints/
 /checkpoint/
 /artifacts/
+/profile_cache/
+/profile_caches/
+
+# Local, data-derived strict-KV sample selection manifests.
+/configs/kv_strict/manifests/*.json
 
 # Model weights and exports
 *.pt
@@ -54,10 +60,19 @@ slurm-*.err
 *.bin
 *.safetensors
 *.onnx
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.parquet
+*.arrow
 
 # Local datasets and model caches. Leading slashes preserve src/data/.
 /data/
 /datasets/
+/dataset/
 /raw_data/
 /processed_data/
 /cache/
@@ -71,3 +86,7 @@ slurm-*.err
 *.tmp
 *.swp
 *.orig
+
+# Local reference paper copies, not project documentation.
+/H2O_Heavy_Hitter_Oracle_Efficient_Generative_Inference.pdf
+/StreamingLLM_Attention_Sinks.pdf

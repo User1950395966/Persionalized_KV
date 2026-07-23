@@ -1,0 +1,54 @@
+run_name: strict_kv_qwen_micro
+output_root: outputs/strict_kv_qwen_micro
+seed: 42
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device: cuda
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 6
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+strict_backend:
+  kv_budget: 48
+  sink_size: 4
+  heavy_budget: 24
+  recent_budget: 24
+  h2o_gqa_aggregation: mean
+  prefill_mode: tokenwise_online
+
+calibration:
+  atol: 0.005
+  rtol: 0.005
+  accepted_levels:
+    - LOGIT_ALLCLOSE
+    - TOKEN_EXACT
+
+prompt_specs:
+  - name: short_no_compression
+    category: short
+    target_prompt_tokens: 32
+    seed_text: "Answer with one short phrase: what is two plus two?"
+    filler: "calibration"
+  - name: boundary_compression
+    category: boundary
+    target_prompt_tokens: 49
+    seed_text: "Continue this deterministic technical note with one concise sentence."
+    filler: "bounded cache calibration token"
+  - name: long_multi_eviction
+    category: long
+    target_prompt_tokens: 68
+    seed_text: "Summarize this deterministic sequence in one concise sentence."
+    filler: "strict cache retention calibration sequence"
+
+readiness:
+  maximum_allowed_state: READY_FOR_10SAMPLE_LAMP_SANITY
+  unlock_formal_registry_names: false
+  run_10sample_lamp_sanity: false

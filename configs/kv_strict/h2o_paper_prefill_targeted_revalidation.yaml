@@ -1,0 +1,57 @@
+run_name: h2o_paper_prefill_targeted_revalidation
+output_root: outputs/h2o_paper_prefill_targeted_revalidation
+seed: 42
+
+stage_c_root: ${STRICT_KV_STAGE_C_ROOT}
+diagnostic_manifest: ${STRICT_KV_DIAGNOSTIC_MANIFEST}
+
+frozen_sources:
+  stage_c_tree_sha256: 5056dbd433473dc5e8fda4dffbd9d1eece261f3f92a2249890b3f64d2cdf7924
+  manifest_content_sha256: 84c328f81fbbe6889f01e21d2b6fbafa666586151ad1a0615170785224240619
+  manifest_file_sha256: a649fea038f9a41ef3c7fcab7d4a9fd58e6885c66220127b38a2652bcaa87886
+  before_results: ${STRICT_KV_DIAGNOSTIC_RESULTS}
+  before_results_sha256: 96dc67f5a7c83df947ad14d92ac26bd24aa61dbdfc1d444fe20542dbe0493bbb
+  before_job_id: ${STRICT_KV_DIAGNOSTIC_JOB_ID:-unknown}
+  prefill_validation: ${H2O_PAPER_PREFILL_VALIDATION_REPORT}
+  prefill_validation_sha256: a4234e49b9660cb1b02ac5aeac7e42c160cd017e96ad33b99e2c88d11359aea4
+  prefill_validation_job_id: ${H2O_PAPER_PREFILL_VALIDATION_JOB_ID:-unknown}
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 32
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+targeted_revalidation:
+  context_count: 12
+  budgets: [48, 96, 192, 384]
+  policies:
+    - full_kv_strict_backend
+    - streamingllm_strict_candidate
+    - h2o_strict_candidate
+  strict_full_runs_per_context: 1
+  compressed_runs_per_context: 8
+  expected_model_runs: 108
+  num_shards: 2
+
+strict_backend:
+  sink_size: 4
+  heavy_fraction: 0.5
+  h2o_gqa_aggregation: mean
+  h2o_prefill_mode: paper_style_full_prompt
+  record_compact_retention_events: true
+
+readiness:
+  precondition: H2O_PREFILL_VALIDATED
+  maximum_state: READY_FOR_METHOD_SPECIFIC_PILOT
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false
+  instruction_oracles_included: false
+  phase_separation_modes_included: false

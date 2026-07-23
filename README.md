@@ -11,12 +11,13 @@ It is a research codebase; this README does not claim or report experimental res
 ## Main Components
 
 - src/data/ loads and normalizes local LaMP task data and task templates.
-- src/kv/ provides full_kv, window_kv, streamingllm_approx, and h2o_shared policies.
+- src/kv/ provides full_kv, window_kv, streamingllm_approx, h2o_shared, and
+  correctness-oriented strict-KV candidate backends.
 - src/personalized_ai/ contains OPPU, PER-PCS, MTA, and PROPER-style PEFT baselines.
 - src/prompt_baselines/ provides no-profile, ICL, RAG, profile, and PAG prompt methods.
 - src/evaluation/ computes task metrics and writes run artifacts.
 - scripts/ contains local runners, checks, analysis utilities, and Slurm submission scripts.
-- configs/ stores small, versioned experiment configurations and audit manifests.
+- configs/ stores small, versioned experiment configurations and templates.
 
 ## Method Status and Naming
 
@@ -28,6 +29,8 @@ reproduction.
 - streamingllm_approx is a StreamingLLM-style Hugging Face KV-pruning approximation. It
   does not implement pre-RoPE key caching or rolling positional re-indexing.
 - h2o_shared is an H2O-style shared heavy-hitter policy, not a strict H2O implementation.
+- streamingllm_strict_candidate and h2o_strict_candidate are correctness-oriented
+  candidates whose formal strict names remain locked.
 - proper_style_pag is a PROPER/Tan-style prompt approximation using a local profile
   generator and top-1 BM25 retrieval. It is not a strict reproduction of the referenced
   PAG setup.
@@ -35,8 +38,10 @@ reproduction.
   strict_peft result is only applicable when the required PEFT training path completed;
   matching a method name alone is not evidence of a strict paper replication.
 
-There is currently no strict H2O or strict StreamingLLM reproduction in this repository.
-See src/kv/readme.md and docs/ for implementation-specific scope notes.
+There is no paper-final strict H2O or StreamingLLM reproduction in this repository.
+Candidate implementations are explicitly named with `_candidate`; their formal names stay
+locked until independent audit and parity work are complete. See src/kv/readme.md and
+docs/ for implementation-specific scope notes.
 
 ## Environment
 
@@ -74,6 +79,10 @@ directories and are never committed.
 Prompt and KV configurations can optionally pin prerequisite audit artifacts with
 TEMPLATE_METRIC_CHECK_DIR, LAMP1_SAFEGUARD_DIR, and LAMP_SCHEMA_AUDIT_DIR. When unset,
 the corresponding runner keeps its existing latest-local-output discovery behavior.
+
+Strict KV candidate workflows can also require local frozen-reference, readiness,
+diagnostic, or validation paths. See configs/kv_strict/README.md and the commented
+variables in .env.example; data-derived selection manifests remain ignored.
 
 ## Slurm Workflows
 

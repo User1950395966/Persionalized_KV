@@ -1,0 +1,107 @@
+run_name: strict_kv_method_specific_pilot_50sample
+output_root: outputs/strict_kv_method_specific_pilot_50sample
+seed: 42
+
+tasks:
+  - LaMP-1
+  - LaMP-2
+  - LaMP-3
+  - LaMP-5
+  - LaMP-7
+prompt_methods:
+  - rag
+  - proper_style_pag
+policies:
+  - full_kv_strict_backend
+  - streamingllm_strict_candidate
+  - h2o_strict_candidate
+
+split: dev
+split_type: user
+data_root: ${DATA_ROOT}
+max_samples_per_task: 50
+frozen_reference_sample_count: 500
+sample_manifest_path: ${STRICT_KV_METHOD_SPECIFIC_PILOT_50SAMPLE_MANIFEST}
+max_context_tokens: 32768
+
+frozen_v2_reference_root: ${FROZEN_V2_REFERENCE_ROOT}
+stage_c_root: ${STRICT_KV_STAGE_C_ROOT}
+stage_c_manifest: ${STRICT_KV_LAMP_10SAMPLE_MANIFEST}
+targeted_revalidation_root: ${H2O_TARGETED_REVALIDATION_ROOT}
+prefill_validation_root: ${H2O_PAPER_PREFILL_VALIDATION_ROOT}
+
+frozen_hashes:
+  stage_c_tree_sha256: 5056dbd433473dc5e8fda4dffbd9d1eece261f3f92a2249890b3f64d2cdf7924
+  v2_run_manifest_sha256: cc41820a1b751158e0737c209a2da01f010ec2c25801c1e2ff0accc209afc76a
+  v2_config_sha256: abff5db1519df5a495d9de3867042f329038eb0ecd84c38e08b1839eaa14b8e0
+  prefill_validation_sha256: a4234e49b9660cb1b02ac5aeac7e42c160cd017e96ad33b99e2c88d11359aea4
+  targeted_revalidation_sha256: 5e662d49f7286a434d081bd326599d546a140a4e286e915b044ef8f92bd9be34
+  targeted_results_sha256: 735bad004a484e0b4f05237cf242340dff7f7532e8c2f0a8e1ac4b8a84440b15
+  lamp_eval_sha256: 251a492ae5840189c8bb727f400ca7c9bd31bec520a221f27f1450c65b3eda3a
+  metrics_sha256: b868df35d40221c6b79bf58d2a552cca13a6d19323c0cfff50d4cfec0b63a45e
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+generation:
+  max_new_tokens: 32
+  top_k_logits: 5
+  do_sample: false
+  temperature: 0.0
+  batch_size: 1
+
+# Frozen v2 prompt/profile parameters. Only rag and proper_style_pag are active.
+icl_k: 5
+icl_strategy: recent
+rag_k: 5
+retriever: bm25
+use_profile_cache: true
+profile_model: ${MODEL_PATH}
+majority_profile_cache_root: ${MAJORITY_PROFILE_CACHE_ROOT:-outputs/profile_cache_majority_profile_pag_v2}
+proper_style_profile_cache_root: ${PROPER_STYLE_PROFILE_CACHE_ROOT:-outputs/profile_cache_proper_style_pag_v2}
+profile_max_new_tokens: 192
+profile_history_tokens: 2048
+max_profile_tokens: 512
+max_history_tokens: 1536
+proper_style_pag_k: 1
+proper_style_pag_retrieval_k: 1
+proper_style_pag_history_tokens: 512
+lamp2_label_space: auto
+
+budget_grid: [96, 192, 384]
+strict_backend:
+  sink_size: 4
+  h2o_gqa_aggregation: mean
+  h2o_prefill_mode: paper_style_full_prompt
+  record_compact_retention_events: true
+
+smoke:
+  task: LaMP-2
+  prompt_method: rag
+  sample_orders: [0, 1]
+  expected_contexts: 2
+  expected_model_runs: 14
+
+sharding:
+  sample_ranges:
+    - [0, 50]
+  expected_array_size: 10
+  max_parallel: 1
+
+fail_loud:
+  no_silent_fallback: true
+  require_h2o_paper_prefill: true
+  require_h2o_nonzero_scores: true
+  require_streaming_retention: true
+  legacy_h2o_prefill_reachable: false
+  instruction_oracle_in_formal_matrix: false
+  unlock_formal_strict_registry_names: false
+  strict_reproduction_ready: false
+
+readiness:
+  maximum_state: READY_FOR_MAIN_EXPERIMENT_DESIGN
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false

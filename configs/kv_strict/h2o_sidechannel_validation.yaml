@@ -1,0 +1,28 @@
+run_name: h2o_sidechannel_validation
+output_root: outputs/h2o_sidechannel_validation
+seed: 42
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+strict_backend:
+  kv_budget: 48
+  heavy_budget: 24
+  recent_budget: 24
+  h2o_gqa_aggregation: mean
+  h2o_prefill_mode: online_tokenwise_legacy
+
+validation:
+  target_prompt_tokens: 64
+  decode_steps: 4
+  atol: 0.000001
+  min_rank_overlap: 0.999999
+  require_boundary_eviction: true
+  require_no_padding_case: true
+  require_causal_mask_case: true
+  require_invalid_mask_case: true
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false

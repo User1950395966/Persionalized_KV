@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -189,7 +190,7 @@ def ratio(n: int, d: int) -> float:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run_root", default="outputs/proper_prompt_baselines_fullkv_main_202607081036")
+    ap.add_argument("--run_root", default=os.environ.get("PAG_AUDIT_RUN_ROOT", "outputs/proper_prompt_baselines_fullkv_main"))
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
 

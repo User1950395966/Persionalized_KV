@@ -1,0 +1,52 @@
+run_name: h2o_paper_prefill_validation
+output_root: outputs/h2o_paper_prefill_validation
+seed: 42
+
+model:
+  path: ${MODEL_PATH}
+  dtype: bfloat16
+  device_map: auto
+  attn_implementation: sdpa
+
+strict_backend:
+  kv_budget: 48
+  heavy_budget: 24
+  recent_budget: 24
+  prefill_mode: paper_style_full_prompt
+  h2o_gqa_aggregation: mean
+  batch_size: 1
+  greedy_decoding: true
+
+validation:
+  prompt_cases:
+    - name: short_no_compression
+      prompt_tokens: 32
+    - name: boundary_budget_plus_one
+      prompt_tokens: 49
+    - name: medium_prompt
+      prompt_tokens: 96
+    - name: long_prompt
+      prompt_tokens: 192
+  query_chunk_sizes: [1, 7, 16, 32]
+  mask_query_chunk_size: 7
+  decode_steps: 3
+  score_atol: 0.00001
+  score_rtol: 0.00001
+  decode_atol: 0.000001
+  no_compression_budget: 64
+  no_compression_decode_steps: 4
+
+frozen_sources:
+  stage_c_root: ${STRICT_KV_STAGE_C_ROOT}
+  stage_c_tree_sha256: 5056dbd433473dc5e8fda4dffbd9d1eece261f3f92a2249890b3f64d2cdf7924
+  files:
+    - ${STRICT_KV_LAMP_10SAMPLE_MANIFEST}
+    - src/evaluation/lamp_eval.py
+    - scripts/run_strict_kv_lamp_10sample.py
+
+readiness:
+  success_state: H2O_PREFILL_VALIDATED
+  maximum_state: H2O_PREFILL_VALIDATED
+  targeted_revalidation_submitted: false
+  formal_strict_names_unlocked: false
+  strict_reproduction_ready: false

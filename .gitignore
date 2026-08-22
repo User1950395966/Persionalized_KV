@@ -37,9 +37,11 @@ slurm-*.out
 slurm-*.err
 *.out
 *.err
+*.pid
 
 # Generated experiment artifacts
 /outputs/
+/new/outputs/
 /results/
 /runs/
 /wandb/
@@ -50,8 +52,25 @@ slurm-*.err
 /profile_cache/
 /profile_caches/
 
+# Known root-level generated stage directories. Do not use a broad stage_*/
+# rule: source trees such as scripts/stage_c and src/stage_b3 are versioned.
+/stage_b4_full_data/
+/stage_b4_full_data_*/
+/stage_c0_b/
+/stage_c0_b_*/
+
+# Generated root-level Stage B attestation snapshots.
+/stage_b3_*attestation*.json
+/stage_b3_*attestation*.txt
+
 # Local, data-derived strict-KV sample selection manifests.
 /configs/kv_strict/manifests/*.json
+
+# Large tabular/intermediate artifacts. The one small, frozen Stage C1
+# selection manifest below is intentionally retained as a reproducibility input.
+*.jsonl
+!/new/manifests/stage_c1/small_pilot_manifest.jsonl
+/new/manifests/stage_c1/small_pilot_manifest.seal.json
 
 # Model weights and exports
 *.pt
@@ -79,6 +98,11 @@ slurm-*.err
 /.cache/
 /huggingface/
 /hf_cache/
+/models/
+/new/models/
+/new/cache/
+/new/checkpoint/
+/new/checkpoints/
 
 # Temporary and editor backup files
 /tmp/

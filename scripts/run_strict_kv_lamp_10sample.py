@@ -34,12 +34,17 @@ from src.kv.strict_backend.generation_loop import StrictQwenGenerationBackend, e
 from src.kv.strict_backend.readiness import StrictReadinessState, normalize_readiness_state
 from src.prompt_baselines.prompt_baseline_registry import build_prompt, resolve_prompt_method
 from src.prompt_baselines.prompt_templates import task_instruction
+from src.stage_b.artifact_consumer import PRIMARY_METHODS as STAGE_B_PRIMARY_METHODS
 from src.utils.io import ensure_dir, read_json, read_jsonl, read_yaml, timestamp_id, write_csv, write_json, write_jsonl
 from src.utils.seed import set_seed
 
 
 TASKS = ["LaMP-1", "LaMP-2", "LaMP-3", "LaMP-4", "LaMP-5", "LaMP-7"]
+# Legacy Stage C behavior remains frozen at these three methods.
 PROMPT_METHODS = ["no_profile", "rag", "proper_style_pag"]
+# Stage B artifact-first plans recognize the frozen four-method registry without
+# changing the legacy dynamic prompt-construction path.
+ARTIFACT_PROMPT_METHODS = list(STAGE_B_PRIMARY_METHODS)
 POLICIES = [
     FULL_KV_STRICT_BACKEND,
     STREAMINGLLM_STRICT_CANDIDATE,
@@ -59,7 +64,7 @@ def parse_args(argv=None):
     parser.add_argument("--output-dir", default=None)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--task-filter", choices=TASKS)
-    parser.add_argument("--prompt-method-filter", choices=PROMPT_METHODS)
+    parser.add_argument("--prompt-method-filter", choices=ARTIFACT_PROMPT_METHODS)
     parser.add_argument("--preflight-only", action="store_true")
     parser.add_argument("--check-only", action="store_true", help="Rebuild Stage C reports from existing per-sample artifacts without loading the model.")
     parser.add_argument("--target-output-dir", default=None)

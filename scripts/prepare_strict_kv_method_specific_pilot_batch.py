@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -14,6 +15,13 @@ from src.utils.io import read_json, read_jsonl, read_yaml, write_json
 
 
 BATCH_1_INDICES = (0, 1, 2, 3)
+BATCH_2_INDICES = (4, 5, 6, 7)
+BATCH_3_INDICES = (8, 9)
+BATCH_INDICES = {
+    1: BATCH_1_INDICES,
+    2: BATCH_2_INDICES,
+    3: BATCH_3_INDICES,
+}
 ALL_INDICES = tuple(range(10))
 UNSUBMITTED_INDICES = tuple(index for index in ALL_INDICES if index not in BATCH_1_INDICES)
 
@@ -45,6 +53,7 @@ def parse_args(argv=None):
     record = subparsers.add_parser("record-submission")
     record.add_argument("--output-dir", required=True)
     record.add_argument("--slurm-job-id", required=True)
+    record.add_argument("--batch", type=int, choices=(1, 2, 3), default=1)
     record.add_argument("--array-concurrency", type=int, default=1)
     return parser.parse_args(argv)
 
@@ -155,6 +164,21 @@ def _shard_plan(manifest: Mapping[str, object]) -> list[dict]:
         raise FormalPreparationError("formal run plan must contain exactly ten task-method shards")
     return plan
 
+
+def _atomic_write_json(path: Path, payload: Mapping[str, object]) -> None:
+    """Durably replace submission and provenance JSON artifacts."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    try:
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(dict(payload), handle, ensure_ascii=False, indent=2)
+            handle.write(chr(10))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 def _prepare(args) -> int:
     output_dir = Path(args.output_dir).resolve()
@@ -362,10 +386,302 @@ def _record_submission(args) -> int:
     return 0
 
 
+def _completed_batch_summary(output_dir: Path, indices: Sequence[int], batch: int) -> list[dict]:
+    """Validate canonical artifacts for a completed formal batch."""
+    run_plan_path = output_dir / "run_plan.json"
+    if not run_plan_path.is_file():
+        raise FormalPreparationError("formal run plan is missing")
+    plan_rows = list(read_json(str(run_plan_path)).get("shards") or [])
+    by_index = {int(row["shard_index"]): dict(row) for row in plan_rows}
+    if len(by_index) != 10 or sorted(by_index) != list(ALL_INDICES):
+        raise FormalPreparationError("formal run plan does not contain ten unique shard indices")
+
+    summary = []
+    for index in indices:
+        plan = by_index[index]
+        task_slug = str(plan["task"]).lower().replace("-", "")
+        shard_dir = output_dir / "shards" / f'shard_{index:02d}_{task_slug}_{plan["prompt_method"]}'
+        report_path = shard_dir / "shard_report.json"
+        progress_path = shard_dir / "progress.json"
+        records_path = shard_dir / "records.jsonl"
+        if not report_path.is_file() or not progress_path.is_file() or not records_path.is_file():
+            raise FormalPreparationError(f"Batch {batch} shard {index} is missing canonical completion artifacts")
+        report = read_json(str(report_path))
+        progress = read_json(str(progress_path))
+        records = read_jsonl(str(records_path))
+        check = dict(report.get("shard_check") or {})
+        checks = dict(check.get("checks") or {})
+        expected_records = int(plan["planned_runs"])
+        if (
+            report.get("status") != "PASS"
+            or int(report.get("record_count", -1)) != expected_records
+            or int(report.get("failure_count", -1)) != 0
+            or int(report.get("aggregate_cell_count", -1)) != int(plan["planned_aggregate_cells"])
+            or check.get("status") != "PASS"
+            or int(check.get("actual_records", -1)) != expected_records
+            or not checks
+            or not all(bool(value) for value in checks.values())
+            or len(records) != expected_records
+            or progress.get("status") != "COMPLETED"
+            or int(progress.get("active_workers", -1)) != 0
+            or int(progress.get("completed_workers", -1)) != 2
+            or int(progress.get("failed_workers", -1)) != 0
+            or int(progress.get("completed_records", -1)) != expected_records
+            or int(progress.get("expected_records", -1)) != expected_records
+            or int(progress.get("missing_records", -1)) != 0
+            or int(progress.get("duplicate_records", -1)) != 0
+            or int(progress.get("conflicting_duplicate_records", -1)) != 0
+            or int(progress.get("partial_tail_records", -1)) != 0
+        ):
+            raise FormalPreparationError(f"Batch {batch} shard {index} does not satisfy the completion gate")
+        summary.append({
+            "shard_index": index,
+            "task": plan["task"],
+            "prompt_method": plan["prompt_method"],
+            "records": expected_records,
+            "aggregate_cells": int(plan["planned_aggregate_cells"]),
+        })
+    return summary
+
+
+def _record_batch_2_submission(args) -> int:
+    output_dir = Path(args.output_dir).resolve()
+    path = output_dir / "submission_manifest.json"
+    if not path.is_file():
+        raise FormalPreparationError("submission manifest is missing")
+    manifest = read_json(str(path))
+    if (
+        manifest.get("status") != "SUBMITTED"
+        or not manifest.get("formal_pilot_started")
+        or not manifest.get("batch_1_submitted")
+        or manifest.get("batch_2_submitted")
+    ):
+        raise FormalPreparationError("formal output root is not eligible for a one-time Batch 2 submission")
+    if args.array_concurrency != 1:
+        raise FormalPreparationError("recorded Batch 2 concurrency must be one")
+    if {int(index) for index in manifest.get("submitted_indices") or []} != set(BATCH_1_INDICES):
+        raise FormalPreparationError("submission manifest does not retain the canonical Batch 1 index set")
+
+    resources = dict(manifest.get("resources") or {})
+    if (
+        resources.get("runner_type") != "dual_gpu_durable_resume"
+        or resources.get("gpus_per_array_task") != 2
+        or resources.get("context_workers") != 2
+        or resources.get("shared_prefill_mode") != "off"
+        or not resources.get("incremental_record_persistence")
+        or not resources.get("safe_resume")
+    ):
+        raise FormalPreparationError("prepared dual-GPU resource contract is invalid")
+
+    batch_one_summary = _completed_batch_summary(output_dir, BATCH_1_INDICES, 1)
+    run_plan = read_json(str(output_dir / "run_plan.json"))
+    plan_by_index = {int(row["shard_index"]): dict(row) for row in run_plan.get("shards") or []}
+    batch_two = [plan_by_index.get(index) for index in BATCH_2_INDICES]
+    if any(row is None for row in batch_two):
+        raise FormalPreparationError("Batch 2 shard mapping is incomplete")
+    if (
+        any(int(row["planned_contexts"]) != 50 or int(row["planned_runs"]) != 350 for row in batch_two)
+        or sum(int(row["planned_runs"]) for row in batch_two) != 1400
+        or sum(int(row["planned_aggregate_cells"]) for row in batch_two) != 28
+    ):
+        raise FormalPreparationError("Batch 2 does not retain the frozen 1400-record / 28-cell plan")
+
+    for row in batch_two:
+        task_slug = str(row["task"]).lower().replace("-", "")
+        records_path = output_dir / "shards" / f'shard_{int(row["shard_index"]):02d}_{task_slug}_{row["prompt_method"]}' / "records.jsonl"
+        if records_path.exists():
+            raise FormalPreparationError(f'Batch 2 shard {row["shard_index"]} already has records and cannot be mixed into a new submission')
+
+    timestamp = datetime.now(timezone.utc).isoformat()
+    submitted_indices = list(BATCH_1_INDICES + BATCH_2_INDICES)
+    unsubmitted_indices = [index for index in ALL_INDICES if index not in submitted_indices]
+    manifest.update({
+        "status": "SUBMITTED",
+        "batch_1_completed": True,
+        "batch_2_submitted": True,
+        "batch_2_slurm_job_id": str(args.slurm_job_id),
+        "latest_slurm_job_id": str(args.slurm_job_id),
+        "latest_submitted_at_utc": timestamp,
+        "submitted_indices": submitted_indices,
+        "unsubmitted_indices": unsubmitted_indices,
+        "submitted_planned_runs": 2800,
+        "submitted_planned_records": 2800,
+        "submitted_planned_aggregate_cells": 56,
+        "artifact_readiness": "FORMAL_PILOT_DUAL_GPU_BATCH_2_SUBMITTED",
+    })
+    _atomic_write_json(path, manifest)
+
+    batch_status = {
+        "pilot_type": "strict_kv_method_specific_pilot_50sample",
+        "runner_type": "dual_gpu_two_context_workers_durable_resume",
+        "submitted_batch": 2,
+        "submitted_indices": list(BATCH_2_INDICES),
+        "unsubmitted_indices": unsubmitted_indices,
+        "submitted_planned_records": 1400,
+        "submitted_planned_aggregate_cells": 28,
+        "cumulative_submitted_records": 2800,
+        "cumulative_submitted_aggregate_cells": 56,
+        "total_planned_records": 3500,
+        "total_planned_aggregate_cells": 70,
+        "slurm_job_id": str(args.slurm_job_id),
+        "array_range": "4-7",
+        "array_concurrency": 1,
+        "gpus_per_task": 2,
+        "context_workers": 2,
+        "shared_prefill_mode": "off",
+        "incremental_record_persistence": True,
+        "safe_resume": True,
+        "batch_1_completed": True,
+        "batch_2_submitted": True,
+        "batch_2_completed": False,
+        "batch_3_submitted": False,
+        "global_aggregation_started": False,
+        "strict_reproduction_ready": False,
+        "batch_1_completion_summary": batch_one_summary,
+        "submitted_at_utc": timestamp,
+    }
+    _atomic_write_json(output_dir / "batch_status" / "batch_2_submission.json", batch_status)
+    _atomic_write_json(output_dir / "readiness.json", {
+        "state": manifest["artifact_readiness"],
+        "status": "SUBMITTED",
+        "formal_strict_names_unlocked": False,
+        "strict_reproduction_ready": False,
+        "pending": ["Wait for Batch 2 completion before any Batch 3 submission or aggregation."],
+    })
+    print(f'status={manifest["artifact_readiness"]} output_dir={output_dir} job_id={args.slurm_job_id}')
+    return 0
+
+
+def _record_batch_3_submission(args) -> int:
+    output_dir = Path(args.output_dir).resolve()
+    path = output_dir / "submission_manifest.json"
+    if not path.is_file():
+        raise FormalPreparationError("submission manifest is missing")
+    manifest = read_json(str(path))
+    if (
+        manifest.get("status") != "SUBMITTED"
+        or not manifest.get("formal_pilot_started")
+        or not manifest.get("batch_1_submitted")
+        or not manifest.get("batch_2_submitted")
+        or manifest.get("batch_3_submitted")
+    ):
+        raise FormalPreparationError("formal output root is not eligible for a one-time Batch 3 submission")
+    if args.array_concurrency != 1:
+        raise FormalPreparationError("recorded Batch 3 concurrency must be one")
+    expected_prior_indices = set(BATCH_1_INDICES + BATCH_2_INDICES)
+    if {int(index) for index in manifest.get("submitted_indices") or []} != expected_prior_indices:
+        raise FormalPreparationError("submission manifest does not retain the canonical Batch 1 and Batch 2 index sets")
+
+    resources = dict(manifest.get("resources") or {})
+    if (
+        resources.get("runner_type") != "dual_gpu_durable_resume"
+        or resources.get("gpus_per_array_task") != 2
+        or resources.get("context_workers") != 2
+        or resources.get("shared_prefill_mode") != "off"
+        or not resources.get("incremental_record_persistence")
+        or not resources.get("safe_resume")
+    ):
+        raise FormalPreparationError("prepared dual-GPU resource contract is invalid")
+
+    batch_two_summary = _completed_batch_summary(output_dir, BATCH_2_INDICES, 2)
+    run_plan = read_json(str(output_dir / "run_plan.json"))
+    plan_by_index = {int(row["shard_index"]): dict(row) for row in run_plan.get("shards") or []}
+    batch_three = [plan_by_index.get(index) for index in BATCH_3_INDICES]
+    if any(row is None for row in batch_three):
+        raise FormalPreparationError("Batch 3 shard mapping is incomplete")
+    if (
+        any(int(row["planned_contexts"]) != 50 or int(row["planned_runs"]) != 350 for row in batch_three)
+        or sum(int(row["planned_runs"]) for row in batch_three) != 700
+        or sum(int(row["planned_aggregate_cells"]) for row in batch_three) != 14
+    ):
+        raise FormalPreparationError("Batch 3 does not retain the frozen 700-record / 14-cell plan")
+
+    for row in batch_three:
+        task_slug = str(row["task"]).lower().replace("-", "")
+        shard_name = "shard_{:02d}_{}_{}".format(int(row["shard_index"]), task_slug, row["prompt_method"])
+        records_path = output_dir / "shards" / shard_name / "records.jsonl"
+        if records_path.exists():
+            raise FormalPreparationError("Batch 3 shard {} already has records and cannot be mixed into a new submission".format(row["shard_index"]))
+
+    timestamp = datetime.now(timezone.utc).isoformat()
+    submitted_indices = list(ALL_INDICES)
+    batch_two_completion = {
+        "completed_batch": 2,
+        "status": "COMPLETED",
+        "slurm_job_id": str(manifest.get("batch_2_slurm_job_id", "")),
+        "completed_indices": list(BATCH_2_INDICES),
+        "completed_records": 1400,
+        "completed_aggregate_cells": 28,
+        "completion_summary": batch_two_summary,
+        "timestamp_utc": timestamp,
+    }
+    _atomic_write_json(output_dir / "batch_status" / "batch_2_completion.json", batch_two_completion)
+    manifest.update({
+        "status": "SUBMITTED",
+        "batch_1_completed": True,
+        "batch_2_completed": True,
+        "batch_3_submitted": True,
+        "batch_3_slurm_job_id": str(args.slurm_job_id),
+        "latest_slurm_job_id": str(args.slurm_job_id),
+        "latest_submitted_at_utc": timestamp,
+        "submitted_indices": submitted_indices,
+        "unsubmitted_indices": [],
+        "submitted_planned_runs": 3500,
+        "submitted_planned_records": 3500,
+        "submitted_planned_aggregate_cells": 70,
+        "artifact_readiness": "FORMAL_PILOT_DUAL_GPU_BATCH_3_SUBMITTED",
+    })
+    _atomic_write_json(path, manifest)
+
+    batch_status = {
+        "pilot_type": "strict_kv_method_specific_pilot_50sample",
+        "runner_type": "dual_gpu_two_context_workers_durable_resume",
+        "submitted_batch": 3,
+        "submitted_indices": list(BATCH_3_INDICES),
+        "unsubmitted_indices": [],
+        "submitted_planned_records": 700,
+        "submitted_planned_aggregate_cells": 14,
+        "cumulative_submitted_records": 3500,
+        "cumulative_submitted_aggregate_cells": 70,
+        "total_planned_records": 3500,
+        "total_planned_aggregate_cells": 70,
+        "slurm_job_id": str(args.slurm_job_id),
+        "array_range": "8-9",
+        "array_concurrency": 1,
+        "gpus_per_task": 2,
+        "context_workers": 2,
+        "shared_prefill_mode": "off",
+        "incremental_record_persistence": True,
+        "safe_resume": True,
+        "batch_1_completed": True,
+        "batch_2_completed": True,
+        "batch_3_submitted": True,
+        "batch_3_completed": False,
+        "global_aggregation_started": False,
+        "strict_reproduction_ready": False,
+        "batch_2_completion_summary": batch_two_summary,
+        "submitted_at_utc": timestamp,
+    }
+    _atomic_write_json(output_dir / "batch_status" / "batch_3_submission.json", batch_status)
+    _atomic_write_json(output_dir / "readiness.json", {
+        "state": manifest["artifact_readiness"],
+        "status": "SUBMITTED",
+        "formal_strict_names_unlocked": False,
+        "strict_reproduction_ready": False,
+        "pending": ["Wait for Batch 3 completion before global aggregation."],
+    })
+    print("status={} output_dir={} job_id={}".format(manifest["artifact_readiness"], output_dir, args.slurm_job_id))
+    return 0
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     if args.command == "prepare":
         return _prepare(args)
+    if args.batch == 2:
+        return _record_batch_2_submission(args)
+    if args.batch == 3:
+        return _record_batch_3_submission(args)
     return _record_submission(args)
 
 

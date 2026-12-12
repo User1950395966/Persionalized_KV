@@ -5,3 +5,5 @@ numpy
 scikit-learn
 peft
 sentence-transformers
+rouge-score
+safetensors
